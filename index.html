@@ -55,8 +55,11 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
 .kanvaswrap{flex:1;min-height:380px;position:relative}
 #kanvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;cursor:grab;background:#1e293b}
 .chk{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}
-#dialogUji{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
-#dialogUji>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:92vw;max-height:88vh;overflow:auto}
+#dialogUji,#dialogPanduan{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
+#dialogUji>div,#dialogPanduan>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:92vw;max-height:88vh;overflow:auto}
+.kepala{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:14px}
+.kepala .sub{margin-bottom:0}
+#btnPanduan{padding:6px 10px;font-size:12.5px;white-space:nowrap;flex-shrink:0}
 pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 .foot{color:var(--mut);font-size:11px;margin-top:20px}
 @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}main{height:auto;min-height:100vh}.kanvaswrap{min-height:480px}}
@@ -65,8 +68,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 <body>
 <div class="app">
 <aside>
-  <h1>🚌 Analisis Himpitan Rute</h1>
-  <div class="sub">Sistem analisis spasial rute transportasi</div>
+  <div class="kepala"><div><h1>🚌 Analisis Himpitan Rute</h1><div class="sub">Sistem analisis spasial rute transportasi</div></div><button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button></div>
 
   <span class="lbl" style="margin-top:0">1. File KML (dari Google My Maps):</span>
   <div id="dropzone">Tarik file .kml ke sini atau <label for="berkas">pilih file</label>
@@ -129,6 +131,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 </div>
 
 <div id="dialogUji" hidden><div><pre id="isiUji"></pre><button id="tutupUji">Tutup</button></div></div>
+<div id="dialogPanduan" hidden><div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px"><b style="font-size:15px">📖 Panduan Penggunaan</b><button class="abu" id="tutupPanduan">Tutup</button></div><img id="imgPanduan" src="panduan.png" alt="Panduan Penggunaan" style="max-width:min(820px,85vw);height:auto;border-radius:8px;display:block" onerror="this.hidden=true;document.getElementById('panduanFallback').hidden=false;"><div id="panduanFallback" hidden style="color:#94a3b8;font-size:13px;max-width:440px;line-height:1.6">Gambar <b>panduan.png</b> belum ditemukan.<br><br><b>Cara memasangnya:</b><ol style="margin:6px 0 0;padding-left:18px"><li>Download desain panduan dari Canva sebagai <b>PNG</b>.</li><li>Ubah nama filenya menjadi <b>panduan.png</b>.</li><li>Upload ke repository GitHub sejajar dengan <code>index.html</code>.</li></ol></div></div></div>
 
 <script>
 'use strict';
@@ -1053,6 +1056,9 @@ function pasang() {
   $('chkPeta').onchange = (e) => { S.peta = e.target.checked; mintaGambar(); };
   $('btnPNG').onclick = simpanPNG; $('btnPNGsemua').onclick = simpanSemua; $('btnRekam').onclick = rekamAnimasi;
   $('btnExcel').onclick = unduhExcel; $('btnUji').onclick = ujiToleransi; $('tutupUji').onclick = () => ($('dialogUji').hidden = true);
+  $('btnPanduan').onclick = () => ($('dialogPanduan').hidden = false);
+  $('tutupPanduan').onclick = () => ($('dialogPanduan').hidden = true);
+  $('dialogPanduan').onclick = (e) => { if (e.target.id === 'dialogPanduan') $('dialogPanduan').hidden = true; };
   $('btnBesar').onclick = () => { const e = $('areaIlus'); if (document.fullscreenElement) document.exitFullscreen(); else if (e.requestFullscreen) e.requestFullscreen(); };
   document.addEventListener('fullscreenchange', () => setTimeout(mintaGambar, 80));
   window.addEventListener('resize', mintaGambar);
