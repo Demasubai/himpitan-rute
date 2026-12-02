@@ -89,7 +89,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 </div>
 
   <span class="lbl" style="margin-top:0">1. File KML (dari Google My Maps):</span>
-  <div id="dropzone">Drop file .kml ke sini atau <label for="berkas">pilih file</label>
+  <div id="dropzone">Tarik file .kml ke sini atau <label for="berkas">pilih file</label>
     <input id="berkas" type="file" accept=".kml,application/vnd.google-earth.kml+xml,text/xml" hidden></div>
   <div id="namaFile"></div>
 
@@ -1088,7 +1088,7 @@ function isiChecklist() {
   for (const l of S.layers.keys()) {
     if (l === acuan) continue;
     const ok = adaGaris(l), lab = document.createElement('label'); lab.className = 'cek' + (ok ? '' : ' mati');
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = l; cb.checked = ok; cb.disabled = !ok;
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = l; cb.checked = false; cb.disabled = !ok;
     lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + l + (ok ? '' : ' (tidak ada garis)'))); box.appendChild(lab);
   }
 }
