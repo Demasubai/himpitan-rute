@@ -62,10 +62,11 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
 #splashFallback{text-align:center;max-width:520px;padding:32px 24px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
 #dialogUji,#dialogPanduan{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
 #dialogUji>div,#dialogPanduan>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:92vw;max-height:88vh;overflow:auto}
-.kepala{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;padding:12px;border-radius:10px;background:linear-gradient(135deg,rgba(37,99,235,.24),rgba(56,189,248,.08));border:1px solid rgba(56,189,248,.28);border-left:4px solid #38bdf8}
-.kepala h1{margin:0;font-size:16.5px;line-height:1.3;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff,#7dd3fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.kepala .sub{margin-bottom:0}
-#btnPanduan{padding:6px 10px;font-size:12.5px;white-space:nowrap;flex-shrink:0;background:#f8fafc;color:#0f172a;font-weight:700;border:0}
+.kepalaBanner{position:relative;margin:-18px -16px 16px -16px;border-bottom:1px solid var(--line);overflow:hidden;min-height:92px;background:linear-gradient(135deg,rgba(37,99,235,.28),rgba(56,189,248,.10))}
+.kepalaBanner img{width:100%;height:auto;display:block;object-fit:cover}
+.kepalaFallback{padding:16px 110px 16px 16px}
+.kepalaFallback h1{margin:0;font-size:16.5px;line-height:1.3;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff,#7dd3fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#btnPanduan{position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:2;padding:6px 10px;font-size:12.5px;white-space:nowrap;background:#f8fafc;color:#0f172a;font-weight:700;border:0;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 .foot{color:var(--mut);font-size:11px;margin-top:20px}
 @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}main{height:auto;min-height:100vh}.kanvaswrap{min-height:480px}}
@@ -83,13 +84,16 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 </div>
 <div class="app">
 <aside>
-  <div class="kepala">
-  <h1>Sistem Analisis Spasial Rute Transportasi</h1>
-  <button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button>
-</div>
+  <div class="kepalaBanner">
+    <img src="header.png" alt="Sistem Analisis Spasial Rute Transportasi" onerror="this.hidden=true;document.getElementById('kepalaFallback').hidden=false;">
+    <div id="kepalaFallback" class="kepalaFallback" hidden>
+      <h1>Sistem Analisis Spasial Rute Transportasi</h1>
+    </div>
+    <button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button>
+  </div>
 
-  <span class="lbl" style="margin-top:0">1. Pilih File KML / KMZ :</span>
-  <div id="dropzone">Drop file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
+  <span class="lbl" style="margin-top:0">1. File KML / KMZ (dari Google My Maps):</span>
+  <div id="dropzone">Tarik file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
     <input id="berkas" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden></div>
   <div id="namaFile"></div>
 
