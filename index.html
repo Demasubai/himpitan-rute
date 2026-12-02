@@ -537,7 +537,8 @@ const N_FRAME = 300, TAHAN = 45;
 const $ = (id) => document.getElementById(id);
 const S = {
   layers: null, namaFile: '', res: null, idx: 0, mode: 'Gambar', peta: false,
-  view: { zoom: 1, cx: null, cy: null }, anim: null, panel: null, raf: null, headB: '', ukuran: {},
+  views: [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }],
+  animView: { zoom: 1, cx: null, cy: null }, animRect: null, anim: null, panel: null, raf: null, headB: '', ukuran: {},
 };
 
 /* ---------- utilitas gambar --------------------------------------------- */
@@ -660,13 +661,14 @@ function renderStatik(ctx, W, H, item, opts) {
   bungkus(ctx, ringkas, W - 20, 2).forEach((b, i) => ctx.fillText(b, W / 2, 6 + i * 17));
 
   const fit = Math.min(cw / B.xr, (ch - titleH) / B.yr);
-  const scale = fit * S.view.zoom;
-  const cx = S.view.cx === null ? B.w / 2 : S.view.cx, cy = S.view.cy === null ? B.h / 2 : S.view.cy;
   const judul = [
     ['1. Rute A (Acuan)', A.nama], ['2. Rute B (Pembanding)', item.nama], ['3. Rute A + B digabung', ''], ['4. Bagian Himpitan saja', ''],
   ];
   const panel = [];
   for (let k = 0; k < 4; k++) {
+    const vw = opts.export ? { zoom: 1, cx: null, cy: null } : S.views[k];
+    const scale = fit * vw.zoom;
+    const cx = vw.cx === null ? B.w / 2 : vw.cx, cy = vw.cy === null ? B.h / 2 : vw.cy;
     const col = k % nc, row = Math.floor(k / nc);
     const x = pad + col * (cw + gap), y = topH + row * (ch + gap);
     const rect = { x, y: y + titleH, w: cw, h: ch - titleH };
@@ -824,10 +826,14 @@ function renderAnimasi(ctx, W, H, an, gelap, peta) {
   // area peta
   const B = batasGabungan(A.parts, item.parts);
   const rect = { x: 8, y: topH, w: W - 16, h: H - topH - 8 };
-  const sc = Math.min(rect.w / B.xr, rect.h / B.yr), mid = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-  const tf = (ax, ay) => [mid.x + (ax - B.ox - B.w / 2) * sc, mid.y - (ay - B.oy - B.h / 2) * sc];
+  const fit = Math.min(rect.w / B.xr, rect.h / B.yr), mid = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  const av = S.animView || { zoom: 1, cx: null, cy: null };
+  const sc = fit * av.zoom;
+  const cx = av.cx === null ? B.w / 2 : av.cx, cy = av.cy === null ? B.h / 2 : av.cy;
+  const tf = (ax, ay) => [mid.x + (ax - B.ox - cx) * sc, mid.y - (ay - B.oy - cy) * sc];
+  S.animRect = { rect, mid, scale: sc, cx, cy, B };
   ctx.save(); ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
-  if (peta) gambarTiles(ctx, rect, tf, { x0: B.ox + B.w / 2 - rect.w / 2 / sc, x1: B.ox + B.w / 2 + rect.w / 2 / sc, y0: B.oy + B.h / 2 - rect.h / 2 / sc, y1: B.oy + B.h / 2 + rect.h / 2 / sc }, res.pr, gelap);
+  if (peta) gambarTiles(ctx, rect, tf, { x0: B.ox + cx - rect.w / 2 / sc, x1: B.ox + cx + rect.w / 2 / sc, y0: B.oy + cy - rect.h / 2 / sc, y1: B.oy + cy + rect.h / 2 / sc }, res.pr, gelap);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const gari = (pts, w, lw, al) => { ctx.globalAlpha = al; ctx.strokeStyle = w; ctx.lineWidth = lw; jalur(ctx, pts, tf); ctx.stroke(); ctx.globalAlpha = 1; };
   const ptsA = an.ga.xs.map((x, i) => [x, an.ga.ys[i]]);
@@ -913,7 +919,7 @@ function isiTabel() {
 function isiPilihanRute() { $('selRute').value = S.idx; }
 
 /* ---------- interaksi ---------------------------------------------------- */
-function resetView() { S.view = { zoom: 1, cx: null, cy: null }; if (S.anim) { S.anim.frame = 0; S.anim.playing = false; } S.anim = null; if (S.mode === 'Animasi') mulaiAnimasi(); else mintaGambar(); }
+function resetView() { S.views = [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }]; S.animView = { zoom: 1, cx: null, cy: null }; if (S.anim) { S.anim.frame = 0; S.anim.playing = false; } S.anim = null; if (S.mode === 'Animasi') mulaiAnimasi(); else mintaGambar(); }
 function tampilTab(nama) {
   for (const t of ['tabel', 'ilus']) { $('tab-' + t).hidden = t !== nama; $('btn-tab-' + t).classList.toggle('aktif', t === nama); }
   if (nama === 'ilus') setTimeout(mintaGambar, 30); else if (S.anim) { S.anim.playing = false; setTombolPutar(); }
@@ -938,20 +944,60 @@ function togglePutar() {
 /* zoom + geser (4 panel ikut bergerak bersama) */
 function pasangInteraksiKanvas() {
   const c = $('kanvas'); let drag = null;
-  const cari = (mx, my) => S.panel && S.panel.find((p) => mx >= p.rect.x && mx <= p.rect.x + p.rect.w && my >= p.rect.y && my <= p.rect.y + p.rect.h);
+  const dalam = (mx, my, rect) => mx >= rect.x && mx <= rect.x + rect.w && my >= rect.y && my <= rect.y + rect.h;
+  const cariPanel = (mx, my) => S.panel ? S.panel.findIndex((p) => dalam(mx, my, p.rect)) : -1;
   c.addEventListener('wheel', (e) => {
-    if (S.mode !== 'Gambar' || !S.panel) return;
-    const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, p = cari(mx, my); if (!p) return;
-    e.preventDefault();
-    const dx = p.cx + (mx - p.mid.x) / p.scale, dy = p.cy - (my - p.mid.y) / p.scale;
-    const z = Math.max(1, Math.min(400, S.view.zoom * (e.deltaY < 0 ? 1.25 : 0.8))), sc = p.scale / S.view.zoom * z;
-    S.view = { zoom: z, cx: dx - (mx - p.mid.x) / sc, cy: dy + (my - p.mid.y) / sc };
-    mintaGambar();
+    const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (S.mode === 'Gambar' && S.panel) {
+      const k = cariPanel(mx, my); if (k < 0) return;
+      e.preventDefault();
+      const p = S.panel[k], vw = S.views[k];
+      const dx = p.cx + (mx - p.mid.x) / p.scale, dy = p.cy - (my - p.mid.y) / p.scale;
+      const z = Math.max(1, Math.min(400, vw.zoom * (e.deltaY < 0 ? 1.25 : 0.8))), sc = p.scale / vw.zoom * z;
+      S.views[k] = { zoom: z, cx: dx - (mx - p.mid.x) / sc, cy: dy + (my - p.mid.y) / sc };
+      mintaGambar();
+    } else if (S.mode === 'Animasi' && S.animRect && dalam(mx, my, S.animRect.rect)) {
+      e.preventDefault();
+      const p = S.animRect, av = S.animView;
+      const dx = p.cx + (mx - p.mid.x) / p.scale, dy = p.cy - (my - p.mid.y) / p.scale;
+      const z = Math.max(1, Math.min(400, av.zoom * (e.deltaY < 0 ? 1.25 : 0.8))), sc = p.scale / av.zoom * z;
+      S.animView = { zoom: z, cx: dx - (mx - p.mid.x) / sc, cy: dy + (my - p.mid.y) / sc };
+      mintaGambar();
+    }
   }, { passive: false });
-  c.addEventListener('mousedown', (e) => { if (S.mode === 'Gambar' && S.panel) { drag = { x: e.clientX, y: e.clientY, cx: S.panel[0].cx, cy: S.panel[0].cy, sc: S.panel[0].scale }; c.style.cursor = 'grabbing'; } });
+  c.addEventListener('mousedown', (e) => {
+    const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (S.mode === 'Gambar' && S.panel) {
+      const k = cariPanel(mx, my); if (k < 0) return;
+      const p = S.panel[k];
+      drag = { mode: 'Gambar', k, x: e.clientX, y: e.clientY, cx: p.cx, cy: p.cy, sc: p.scale };
+      c.style.cursor = 'grabbing';
+    } else if (S.mode === 'Animasi' && S.animRect && dalam(mx, my, S.animRect.rect)) {
+      const p = S.animRect;
+      drag = { mode: 'Animasi', x: e.clientX, y: e.clientY, cx: p.cx, cy: p.cy, sc: p.scale };
+      c.style.cursor = 'grabbing';
+    }
+  });
   window.addEventListener('mouseup', () => { drag = null; c.style.cursor = 'grab'; });
-  window.addEventListener('mousemove', (e) => { if (!drag) return; S.view.cx = drag.cx - (e.clientX - drag.x) / drag.sc; S.view.cy = drag.cy + (e.clientY - drag.y) / drag.sc; mintaGambar(); });
-  c.addEventListener('dblclick', resetView);
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    const nx = drag.cx - (e.clientX - drag.x) / drag.sc, ny = drag.cy + (e.clientY - drag.y) / drag.sc;
+    if (drag.mode === 'Gambar') { S.views[drag.k].cx = nx; S.views[drag.k].cy = ny; }
+    else { S.animView.cx = nx; S.animView.cy = ny; }
+    mintaGambar();
+  });
+  c.addEventListener('dblclick', (e) => {
+    const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (S.mode === 'Gambar' && S.panel) {
+      const k = cariPanel(mx, my);
+      if (k >= 0) S.views[k] = { zoom: 1, cx: null, cy: null };
+      else S.views = [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }];
+      mintaGambar();
+    } else if (S.mode === 'Animasi') {
+      S.animView = { zoom: 1, cx: null, cy: null };
+      mintaGambar();
+    }
+  });
 }
 
 /* ---------- unduh -------------------------------------------------------- */
@@ -963,8 +1009,7 @@ const aman = (t) => String(t).replace(/[^\w\-. ]/g, '_').trim();
 function bangunKanvasExport(item) {
   const k = 2, W = 1500, H = 950, cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
   const ctx = cv.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
-  const lama = S.view; S.view = { zoom: 1, cx: null, cy: null };
-  renderStatik(ctx, W, H, item, { gelap: false, peta: S.peta }); S.view = lama; return cv;
+  renderStatik(ctx, W, H, item, { gelap: false, peta: S.peta, export: true }); return cv;
 }
 function simpanPNG() {
   const item = S.res.hasil[S.idx];
@@ -1005,15 +1050,36 @@ function ujiToleransi() {
 }
 
 /* rekam animasi jadi video (WebM) */
+function resetTombolRekam() {
+  $('btnRekam').textContent = '🎥 Rekam Video';
+  $('btnRekam').style.background = '';
+  $('btnRekam').style.borderColor = '';
+}
 function rekamAnimasi() {
+  if (S.rekam && S.rekam.state === 'recording') { S.rekam.stop(); return; }
   if (!window.MediaRecorder) return alert('Browser ini belum mendukung perekaman video.');
   setMode('Animasi'); const c = $('kanvas'), potongan = [];
-  const mr = new MediaRecorder(c.captureStream(30), { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
-  mr.ondataavailable = (e) => { if (e.data.size) potongan.push(e.data); };
-  mr.onstop = () => { unduh(new Blob(potongan, { type: 'video/webm' }), `Animasi_${aman(S.res.acuan.nama)}_vs_${aman(S.res.hasil[S.idx].nama)}.webm`); $('btnRekam').textContent = '🎥 Rekam Video'; S.rekam = null; };
-  S.rekam = mr; $('btnRekam').textContent = '⏺ Merekam…'; mr.start(); S.anim = null; mulaiAnimasi();
+  let mr;
+  try {
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+    mr = mime ? new MediaRecorder(c.captureStream(30), { mimeType: mime }) : new MediaRecorder(c.captureStream(30));
+  } catch (err) {
+    return alert('Gagal merekam kanvas (coba matikan Latar peta jika aktif): ' + err.message);
+  }
+  mr.ondataavailable = (e) => { if (e.data && e.data.size) potongan.push(e.data); };
+  mr.onerror = () => { resetTombolRekam(); S.rekam = null; alert('Terjadi kendala saat merekam video.'); };
+  mr.onstop = () => {
+    if (potongan.length) unduh(new Blob(potongan, { type: 'video/webm' }), `Animasi_${aman(S.res.acuan.nama)}_vs_${aman(S.res.hasil[S.idx].nama)}.webm`);
+    else alert('Video kosong. Pastikan animasi berjalan saat merekam.');
+    resetTombolRekam(); S.rekam = null;
+  };
+  S.rekam = mr;
+  $('btnRekam').textContent = '⏹ Stop Rekam';
+  $('btnRekam').style.background = '#ef4444';
+  $('btnRekam').style.borderColor = '#ef4444';
+  mr.start(200); S.anim = null; mulaiAnimasi();
 }
-function selesaiRekam() { if (S.rekam && S.rekam.state === 'recording') setTimeout(() => S.rekam && S.rekam.stop(), 400); }
+function selesaiRekam() { if (S.rekam && S.rekam.state === 'recording') setTimeout(() => S.rekam && S.rekam.state === 'recording' && S.rekam.stop(), 400); }
 
 /* ---------- sidebar: file, layer, hitung --------------------------------- */
 function adaGaris(l) { return (S.layers.get(l) || []).some((f) => f.parts.length); }
@@ -1047,7 +1113,7 @@ function hitung() {
     try {
       S.res = jalankanAnalisis(S.layers, $('selAcuan').value, dipilih, tol);
       S.headB = dipilih.length === 1 ? `% thd ${dipilih[0]}` : '% thd Rute Pembanding';
-      S.idx = 0; S.anim = null; S.view = { zoom: 1, cx: null, cy: null };
+      S.idx = 0; S.anim = null; S.views = [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }]; S.animView = { zoom: 1, cx: null, cy: null };
       if (!S.res.hasil.length) throw new Error('Tidak ada rute pembanding yang berisi garis.');
       isiTabel(); $('hasil').hidden = false; $('kosong').hidden = true; tampilTab('tabel');
     } catch (e) { $('pesan').textContent = '⚠ ' + e.message; }
