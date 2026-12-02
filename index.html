@@ -55,17 +55,31 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
 .kanvaswrap{flex:1;min-height:380px;position:relative}
 #kanvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;cursor:grab;background:#1e293b}
 .chk{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}
+#layarAwal{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at top,#1e293b,#0f172a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:16px}
+#layarAwal img{max-width:min(960px,95vw);max-height:78vh;width:auto;height:auto;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.55);border:1px solid var(--line)}
+#btnStart{background:var(--hijau);color:#fff;font-size:16px;font-weight:700;padding:12px 36px;border-radius:10px;box-shadow:0 8px 24px rgba(22,163,74,.35);letter-spacing:.3px}
+#splashFallback{text-align:center;max-width:520px;padding:32px 24px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
 #dialogUji,#dialogPanduan{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
 #dialogUji>div,#dialogPanduan>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:92vw;max-height:88vh;overflow:auto}
-.kepala{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:14px}
+.kepala{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:16px;padding:12px;border-radius:10px;background:linear-gradient(135deg,rgba(37,99,235,.24),rgba(56,189,248,.08));border:1px solid rgba(56,189,248,.28);border-left:4px solid #38bdf8}
+.kepala h1{margin:0;font-size:16.5px;line-height:1.3;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff,#7dd3fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 .kepala .sub{margin-bottom:0}
-#btnPanduan{padding:6px 10px;font-size:12.5px;white-space:nowrap;flex-shrink:0}
+#btnPanduan{padding:6px 10px;font-size:12.5px;white-space:nowrap;flex-shrink:0;background:#f8fafc;color:#0f172a;font-weight:700;border:0}
 pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 .foot{color:var(--mut);font-size:11px;margin-top:20px}
 @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}main{height:auto;min-height:100vh}.kanvaswrap{min-height:480px}}
 </style>
 </head>
 <body>
+<div id="layarAwal">
+  <img id="imgSplash" src="splash.jpg" alt="Sistem Analisis Spasial Rute Transportasi" onerror="this.hidden=true;document.getElementById('splashFallback').hidden=false;">
+  <div id="splashFallback" hidden>
+    <div style="font-size:42px;margin-bottom:8px">🚌🗺️</div>
+    <h2 style="margin:0 0 6px;color:#7dd3fc">Sistem Analisis Spasial Rute Transportasi</h2>
+    <div style="color:#94a3b8;font-size:14px">Perhitungan Himpitan Jalur</div>
+  </div>
+  <button id="btnStart">START →</button>
+</div>
 <div class="app">
 <aside>
   <div class="kepala">
@@ -1059,6 +1073,7 @@ function pasang() {
   $('chkPeta').onchange = (e) => { S.peta = e.target.checked; mintaGambar(); };
   $('btnPNG').onclick = simpanPNG; $('btnPNGsemua').onclick = simpanSemua; $('btnRekam').onclick = rekamAnimasi;
   $('btnExcel').onclick = unduhExcel; $('btnUji').onclick = ujiToleransi; $('tutupUji').onclick = () => ($('dialogUji').hidden = true);
+  $('btnStart').onclick = () => ($('layarAwal').hidden = true);
   $('btnPanduan').onclick = () => ($('dialogPanduan').hidden = false);
   $('tutupPanduan').onclick = () => ($('dialogPanduan').hidden = true);
   $('dialogPanduan').onclick = (e) => { if (e.target.id === 'dialogPanduan') $('dialogPanduan').hidden = true; };
