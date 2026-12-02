@@ -55,9 +55,10 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
 .kanvaswrap{flex:1;min-height:380px;position:relative}
 #kanvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;cursor:grab;background:#1e293b}
 .chk{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}
-#layarAwal{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at top,#1e293b,#0f172a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:16px}
-#layarAwal img{max-width:min(960px,95vw);max-height:78vh;width:auto;height:auto;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.55);border:1px solid var(--line)}
-#btnStart{background:var(--hijau);color:#fff;font-size:16px;font-weight:700;padding:12px 36px;border-radius:10px;box-shadow:0 8px 24px rgba(22,163,74,.35);letter-spacing:.3px}
+#layarAwal{position:fixed;inset:0;z-index:20;background:#0f172a;overflow:hidden}
+#layarAwal img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+#btnStart{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:21;background:var(--hijau);color:#fff;font-size:16px;font-weight:700;padding:14px 68px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);letter-spacing:.4px;white-space:nowrap}
+#splashFallbackWrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px}
 #splashFallback{text-align:center;max-width:520px;padding:32px 24px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
 #dialogUji,#dialogPanduan{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
 #dialogUji>div,#dialogPanduan>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:92vw;max-height:88vh;overflow:auto}
@@ -73,11 +74,11 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 <body>
 <div id="layarAwal">
   <img id="imgSplash" src="splash.jpg" alt="Sistem Analisis Spasial Rute Transportasi" onerror="this.hidden=true;document.getElementById('splashFallback').hidden=false;">
-  <div id="splashFallback" hidden>
+  <div id="splashFallbackWrap"><div id="splashFallback" hidden>
     <div style="font-size:42px;margin-bottom:8px">🚌🗺️</div>
     <h2 style="margin:0 0 6px;color:#7dd3fc">Sistem Analisis Spasial Rute Transportasi</h2>
     <div style="color:#94a3b8;font-size:14px">Perhitungan Himpitan Jalur</div>
-  </div>
+  </div></div>
   <button id="btnStart">START →</button>
 </div>
 <div class="app">
