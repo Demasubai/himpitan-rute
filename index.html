@@ -88,9 +88,9 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
   <button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button>
 </div>
 
-  <span class="lbl" style="margin-top:0">1. File KML (dari Google My Maps):</span>
-  <div id="dropzone">Drop file .kml ke sini atau <label for="berkas">pilih file</label>
-    <input id="berkas" type="file" accept=".kml,application/vnd.google-earth.kml+xml,text/xml" hidden></div>
+  <span class="lbl" style="margin-top:0">1. File KML / KMZ (dari Google My Maps):</span>
+  <div id="dropzone">Tarik file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
+    <input id="berkas" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden></div>
   <div id="namaFile"></div>
 
   <span class="lbl">2. Pilih Rute Acuan (Utama):</span>
@@ -202,6 +202,41 @@ function bagianGaris(pm) {
     }
   })(pm);
   return parts;
+}
+
+async function ekstrakKMZ(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('File KMZ tidak valid (bukan arsip ZIP).');
+  const total = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true), pilih = null;
+  for (let i = 0; i < total; i++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const compSize = dv.getUint32(off + 20, true);
+    const nLen = dv.getUint16(off + 28, true), exLen = dv.getUint16(off + 30, true), cLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const nama = dec.decode(u8.subarray(off + 46, off + 46 + nLen));
+    off += 46 + nLen + exLen + cLen;
+    if (nama.toLowerCase().endsWith('.kml')) {
+      const entry = { nama, method, compSize, localOff };
+      if (!pilih || nama.toLowerCase() === 'doc.kml') pilih = entry;
+    }
+  }
+  if (!pilih) throw new Error('Tidak ditemukan file .kml di dalam arsip KMZ ini.');
+  const lo = pilih.localOff;
+  if (dv.getUint32(lo, true) !== 0x04034b50) throw new Error('Header file KMZ rusak.');
+  const dataStart = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+  const raw = u8.subarray(dataStart, dataStart + pilih.compSize);
+  if (pilih.method === 0) return dec.decode(raw);
+  if (pilih.method === 8) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('Browser ini belum mendukung ekstraksi KMZ otomatis. Silakan gunakan file .kml.');
+    return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  throw new Error('Metode kompresi KMZ tidak didukung.');
 }
 
 /* Return Map {namaLayer -> [{name, parts}]} berurutan sesuai isi file. */
@@ -1123,7 +1158,13 @@ function hitung() {
 }
 
 function pasang() {
-  const baca = (f) => { if (!f) return; const fr = new FileReader(); fr.onload = () => muatTeks(fr.result, f.name); fr.readAsText(f); };
+  const baca = async (f) => {
+    if (!f) return;
+    try {
+      const teks = f.name.toLowerCase().endsWith('.kmz') ? await ekstrakKMZ(await f.arrayBuffer()) : await f.text();
+      muatTeks(teks, f.name);
+    } catch (e) { $('pesan').textContent = '⚠ ' + e.message; $('btnHitung').disabled = true; }
+  };
   $('berkas').addEventListener('change', (e) => baca(e.target.files[0]));
   const dz = $('dropzone');
   ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag'); }));
