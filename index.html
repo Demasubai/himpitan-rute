@@ -1097,13 +1097,14 @@ function muatTeks(teks, nama) {
     S.layers = parseKML(teks); S.namaFile = nama;
     if (!S.layers.size) throw new Error('Tidak ada layer/rute di file ini.');
     $('namaFile').textContent = `✔ ${nama}  (${S.layers.size} layer)`; $('pesan').textContent = '';
-    const sel = $('selAcuan'); sel.innerHTML = '';
+    const sel = $('selAcuan'); sel.innerHTML = '<option value="" selected disabled>-- Pilih rute acuan --</option>';
     for (const l of S.layers.keys()) { const o = document.createElement('option'); o.value = l; o.textContent = l; sel.appendChild(o); }
     isiChecklist(); $('btnHitung').disabled = false;
   } catch (e) { $('pesan').textContent = '⚠ ' + e.message; $('btnHitung').disabled = true; }
 }
 function hitung() {
   $('pesan').textContent = '';
+  if (!$('selAcuan').value) { $('pesan').textContent = '⚠ Pilih rute acuan utama terlebih dahulu.'; return; }
   const tol = parseFloat(String($('tol').value).replace(',', '.'));
   if (!(tol > 0 && tol <= 100)) { $('pesan').textContent = '⚠ Toleransi lajur harus angka antara 0 sampai 100 meter.'; return; }
   const dipilih = [...$('checklist').querySelectorAll('input:checked')].map((x) => x.value);
