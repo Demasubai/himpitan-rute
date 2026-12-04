@@ -96,8 +96,8 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
     <button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button>
   </div>
 
-  <span class="lbl" style="margin-top:0">1. Pilih File KML / KMZ :</span>
-  <div id="dropzone">Drop file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
+  <span class="lbl" style="margin-top:0">1. File KML / KMZ (dari Google My Maps):</span>
+  <div id="dropzone">Tarik file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
     <input id="berkas" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden></div>
   <div id="namaFile"></div>
 
@@ -119,12 +119,12 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 </aside>
 
 <main>
-  <div id="kosong"><div style="font-size:44px">🗺️</div><h2>Mulai dengan memilih file KML/KMZ</h2>
+  <div id="kosong"><div style="font-size:44px">🗺️</div><h2>Mulai dengan memilih file KML</h2>
     <p>Pilih file di panel kiri, tentukan rute acuan dan rute pembanding, lalu klik <b>Hitung Himpitan</b>.</p></div>
 
   <div id="hasil" hidden>
     <div class="info" id="infoAcuan"></div>
-    <div class="tabs"><button id="btn-tab-tabel" class="aktif">📊 Tabel Hasil</button><button id="btn-tab-ilus">🗺 Ilustrasi Rute</button></div>
+    <div class="tabs"><button id="btn-tab-tabel" class="aktif">📊 Tabel Hasil</button><button id="btn-tab-grafik">📈 Grafik Himpitan</button><button id="btn-tab-ilus">🗺 Ilustrasi Rute</button></div>
 
     <section id="tab-tabel" class="isi">
       <div class="tabelbox"><table id="tabelHasil"><thead><tr>
@@ -133,6 +133,24 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
       <div class="bawah"><span class="gap">Klik baris tabel untuk melihat ilustrasi rutenya.</span>
         <button class="abu" id="btnUji" disabled>📈 Uji Toleransi</button>
         <button class="hijau" id="btnExcel" disabled>📥 Download Excel</button></div>
+    </section>
+
+    <section id="tab-grafik" class="isi" hidden>
+      <div class="bar">
+        <select id="selMetrikGrafik" style="width:auto;min-width:210px">
+          <option value="pctB">% thd Rute Pembanding</option>
+          <option value="pctA">% thd Rute Acuan</option>
+          <option value="himpitan">Panjang Himpitan (Km)</option>
+        </select>
+        <select id="selUrutGrafik" style="width:auto">
+          <option value="desc">Terbesar → Terkecil</option>
+          <option value="asc">Urut Daftar Rute</option>
+        </select>
+        <span class="sep"></span>
+        <button id="btnPNGGrafik" class="abu">💾 PNG Grafik</button>
+      </div>
+      <div class="kanvaswrap" style="overflow-y:auto"><canvas id="kanvasGrafik" style="position:relative;width:100%;display:block;border-radius:8px;background:#1e293b;cursor:pointer"></canvas></div>
+      <div class="bawah"><span class="gap">Arahkan kursor ke batang untuk detail, atau klik batang untuk melihat ilustrasi rutenya.</span></div>
     </section>
 
     <section id="tab-ilus" class="isi" hidden>
@@ -822,16 +840,40 @@ function gambarKendaraan(ctx, jenis, warna, cx, cy, lebar, kanan) {
 }
 
 /* ---------- animasi ------------------------------------------------------ */
+function distTitikSegmen(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+  let t = l2 > 0 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
 function siapkanAnimasi(item) {
   const A = S.res.acuan, ga = jadikanSatuGaris(A.parts), gb = jadikanSatuGaris(item.parts);
-  const M = Math.round(Math.min(Math.max(gb.total / 0.01, 500), 4000));
-  const sd = new Float64Array(M), bx = new Float64Array(M), by = new Float64Array(M), flag = new Uint8Array(M), seg = new Int16Array(M).fill(-1);
-  for (let i = 0; i < M; i++) { sd[i] = gb.total * i / (M - 1); const p = posisiPada(gb, sd[i]); bx[i] = p[0]; by[i] = p[1]; }
-  item.fragmen.forEach((f, k) => { for (let i = 0; i < M; i++) if (sd[i] >= f.s0 - 1e-6 && sd[i] <= f.s1 + 1e-6 && !flag[i]) { flag[i] = 1; seg[i] = k; } });
-  const cum = new Float64Array(M); let c = 0;
-  for (let i = 1; i < M; i++) { if (flag[i]) c += sd[i] - sd[i - 1]; cum[i] = c; }
-  const sk = c > 0 ? item.himpitan / c : 0; for (let i = 0; i < M; i++) cum[i] *= sk;
-  return { item, ga, gb, sd, bx, by, flag, seg, cumH: cum, M, frame: 0, total: N_FRAME + TAHAN, playing: false, speed: +$('kecepatan').value, last: 0,
+  const Ma = Math.round(Math.min(Math.max(ga.total / 0.01, 500), 4000));
+  const Mb = Math.round(Math.min(Math.max(gb.total / 0.01, 500), 4000));
+  const sda = new Float64Array(Ma), ax = new Float64Array(Ma), ay = new Float64Array(Ma);
+  const flagA = new Uint8Array(Ma), segA = new Int16Array(Ma).fill(-1);
+  for (let i = 0; i < Ma; i++) { sda[i] = ga.total * i / (Ma - 1); const p = posisiPada(ga, sda[i]); ax[i] = p[0]; ay[i] = p[1]; }
+  const tolKm = (S.res.tolM / 1000) + 0.002;
+  if (item.fragmen.length) {
+    for (let i = 0; i < Ma; i++) {
+      const px = ax[i], py = ay[i];
+      for (let k = 0; k < item.fragmen.length; k++) {
+        const pts = item.fragmen[k].pts;
+        let kena = false;
+        for (let m = 0; m < pts.length - 1; m++) {
+          if (distTitikSegmen(px, py, pts[m][0], pts[m][1], pts[m + 1][0], pts[m + 1][1]) <= tolKm) { kena = true; break; }
+        }
+        if (kena) { flagA[i] = 1; segA[i] = k; break; }
+      }
+    }
+  }
+  const cum = new Float64Array(Ma); let c = 0;
+  for (let i = 1; i < Ma; i++) { if (flagA[i]) c += sda[i] - sda[i - 1]; cum[i] = c; }
+  const sk = c > 0 ? item.himpitan / c : 0; for (let i = 0; i < Ma; i++) cum[i] *= sk;
+
+  const bx = new Float64Array(Mb), by = new Float64Array(Mb);
+  for (let i = 0; i < Mb; i++) { const p = posisiPada(gb, gb.total * i / (Mb - 1)); bx[i] = p[0]; by[i] = p[1]; }
+  return { item, ga, gb, ax, ay, flagA, segA, cumH: cum, Ma, Mb, bx, by, frame: 0, total: N_FRAME + TAHAN, playing: false, speed: +$('kecepatan').value, last: 0,
     ba: jenisKendaraan(A.nama), bb: jenisKendaraan(item.nama) };
 }
 function renderAnimasi(ctx, W, H, an, gelap, peta) {
@@ -839,10 +881,11 @@ function renderAnimasi(ctx, W, H, an, gelap, peta) {
   ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
   const f = Math.max(0, Math.min(an.frame, an.total - 1)), step = Math.max(an.ga.total, an.gb.total) / N_FRAME;
   const d = f * step, da = Math.min(d, an.ga.total), dp = Math.min(d, an.gb.total);
-  const selesaiB = dp >= an.gb.total - 1e-9;
-  const j = Math.max(1, Math.min(an.M, Math.floor(dp / (an.gb.total / (an.M - 1))) + 1));
-  const kmH = selesaiB ? item.himpitan : an.cumH[j - 1];
-  const dalam = !!an.flag[j - 1] && !selesaiB;
+  const selesaiA = da >= an.ga.total - 1e-9;
+  const ia = Math.max(1, Math.min(an.Ma, Math.floor(da / (an.ga.total / (an.Ma - 1))) + 1));
+  const jb = Math.max(1, Math.min(an.Mb, Math.floor(dp / (an.gb.total / (an.Mb - 1))) + 1));
+  const kmH = selesaiA ? item.himpitan : an.cumH[ia - 1];
+  const dalam = !!an.flagA[ia - 1] && !selesaiA;
 
   // kotak penghitung di atas
   const nm = (t) => (t.length > 34 ? t.slice(0, 33) + '…' : t);
@@ -853,8 +896,7 @@ function renderAnimasi(ctx, W, H, an, gelap, peta) {
   ];
   let status;
   if (f >= N_FRAME) status = `SELESAI  |  Rute A ${an.ga.total.toFixed(2)} km  |  Rute B ${an.gb.total.toFixed(2)} km  |  Himpitan ${item.himpitan.toFixed(2)} km (${item.pctB.toFixed(2)}% dari Rute B)`;
-  else if (dalam) status = `Berimpit dengan Rute A (H${an.seg[j - 1] + 1}) - himpitan bertambah`;
-  else if (selesaiB) status = `Rute B sudah sampai - himpitan total ${kmH.toFixed(2)} km`;
+  else if (dalam) status = `Rute A melintasi himpitan (H${an.segA[ia - 1] + 1}) - himpitan bertambah`;
   else if (kmH > 0) status = `Keluar dari himpitan - total sementara ${kmH.toFixed(2)} km`;
   else status = 'Kendaraan bergerak dari titik awal...';
   ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -879,39 +921,133 @@ function renderAnimasi(ctx, W, H, an, gelap, peta) {
   ctx.save(); ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
   if (peta) gambarTiles(ctx, rect, tf, { x0: B.ox + cx - rect.w / 2 / sc, x1: B.ox + cx + rect.w / 2 / sc, y0: B.oy + cy - rect.h / 2 / sc, y1: B.oy + cy + rect.h / 2 / sc }, res.pr, gelap);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const gari = (pts, w, lw, al) => { ctx.globalAlpha = al; ctx.strokeStyle = w; ctx.lineWidth = lw; jalur(ctx, pts, tf); ctx.stroke(); ctx.globalAlpha = 1; };
-  const ptsA = an.ga.xs.map((x, i) => [x, an.ga.ys[i]]);
-  const ptsB = Array.from(an.bx, (x, i) => [x, an.by[i]]);
-  for (const fr of item.fragmen) gari(fr.pts, C_H, 10, 0.15);
-  gari(ptsA, C_A, 2, 0.3); gari(ptsB, C_B, 2, 0.3);
+
+  // hanya tampilkan titik awal & akhir; jalur baru muncul real-time saat kendaraan lewat
   const aw = (g) => { const [x0, y0] = tf(g.xs[0], g.ys[0]), n = g.xs.length - 1, [x1, y1] = tf(g.xs[n], g.ys[n]);
     ctx.fillStyle = '#22c55e'; ctx.strokeStyle = T.fg; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x0, y0, 5, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#eab308'; ctx.fillRect(x1 - 5, y1 - 5, 10, 10); ctx.strokeRect(x1 - 5, y1 - 5, 10, 10); };
-  aw(an.ga); aw({ xs: [an.bx[0], an.bx[an.M - 1]], ys: [an.by[0], an.by[an.M - 1]] });
+  aw(an.ga); aw({ xs: [an.bx[0], an.bx[an.Mb - 1]], ys: [an.by[0], an.by[an.Mb - 1]] });
 
-  // jejak yang bertambah
+  // jejak Rute B (muncul saat Angkot B melintas)
+  ctx.strokeStyle = C_B; ctx.lineWidth = 3.5; ctx.beginPath();
+  for (let i = 0; i < jb; i++) { const [x, y] = tf(an.bx[i], an.by[i]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+
+  // sorotan himpitan (muncul & terhitung saat Bus A Rute Acuan melintasi jalur pembanding)
+  ctx.strokeStyle = C_H; ctx.globalAlpha = 0.65; ctx.lineWidth = 10; ctx.lineCap = 'butt'; ctx.beginPath(); let buka = false;
+  for (let i = 0; i < ia; i++) {
+    const [x, y] = tf(an.ax[i], an.ay[i]);
+    if (an.flagA[i]) { if (buka) ctx.lineTo(x, y); else { ctx.moveTo(x, y); buka = true; } } else buka = false;
+  }
+  ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'round';
+
+  // jejak Rute A (muncul saat Bus A melintas)
   const pa = posisiPada(an.ga, da);
   ctx.strokeStyle = C_A; ctx.lineWidth = 3.5; ctx.beginPath();
   for (let i = 0; i <= pa[2]; i++) { const [x, y] = tf(an.ga.xs[i], an.ga.ys[i]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
   { const [x, y] = tf(pa[0], pa[1]); ctx.lineTo(x, y); } ctx.stroke();
-  ctx.strokeStyle = C_H; ctx.globalAlpha = 0.65; ctx.lineWidth = 10; ctx.lineCap = 'butt'; ctx.beginPath(); let buka = false;
-  for (let i = 0; i < j; i++) {
-    const [x, y] = tf(an.bx[i], an.by[i]);
-    if (an.flag[i]) { if (buka) ctx.lineTo(x, y); else { ctx.moveTo(x, y); buka = true; } } else buka = false;
-  }
-  ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'round';
-  ctx.strokeStyle = C_B; ctx.lineWidth = 3.5; ctx.beginPath();
-  for (let i = 0; i < j; i++) { const [x, y] = tf(an.bx[i], an.by[i]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-  ctx.stroke();
 
   // kendaraan (menghadap arah gerak)
   const pa2 = posisiPada(an.ga, Math.min(da + step * 3, an.ga.total));
-  const [ax, ay] = tf(pa[0], pa[1]);
-  const [bxp, byp] = tf(an.bx[j - 1], an.by[j - 1]), j2 = Math.min(j + 3, an.M - 1);
-  gambarKendaraan(ctx, an.ba, C_A, ax, ay, 64, pa2[0] - pa[0] >= 0);
-  gambarKendaraan(ctx, an.bb, C_B, bxp, byp, 54, an.bx[j2] - an.bx[j - 1] >= 0);
+  const [axp, ayp] = tf(pa[0], pa[1]);
+  const [bxp, byp] = tf(an.bx[jb - 1], an.by[jb - 1]), j2 = Math.min(jb + 3, an.Mb - 1);
+  gambarKendaraan(ctx, an.ba, C_A, axp, ayp, 64, pa2[0] - pa[0] >= 0);
+  gambarKendaraan(ctx, an.bb, C_B, bxp, byp, 54, an.bx[j2] - an.bx[jb - 1] >= 0);
   ctx.restore();
   ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
+}
+
+/* ---------- grafik batang himpitan --------------------------------------- */
+S.grafikBars = [];
+S.grafikHover = -1;
+function renderGrafik(ctx, W, H, gelap) {
+  const T = tema(gelap), r = S.res;
+  ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
+  if (!r || !r.hasil.length) return [];
+  const metrik = $('selMetrikGrafik').value, urut = $('selUrutGrafik').value;
+  const items = r.hasil.map((h, i) => ({ h, idx: i, val: h[metrik] }));
+  if (urut === 'desc') items.sort((a, b) => b.val - a.val || a.idx - b.idx);
+  const maxVal = Math.max(1e-6, ...items.map((x) => x.val));
+  const judulMap = {
+    pctB: `Grafik Persentase Himpitan terhadap Rute Pembanding (Acuan: ${r.acuan.nama})`,
+    pctA: `Grafik Persentase Himpitan terhadap ${r.acuan.nama}`,
+    himpitan: `Grafik Panjang Himpitan Rute dalam Km (Acuan: ${r.acuan.nama})`,
+  };
+  ctx.fillStyle = T.fg; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText(judulMap[metrik], W / 2, 12);
+  ctx.fillStyle = T.redup; ctx.font = '11px sans-serif';
+  ctx.fillText(`Toleransi lajur: ${r.tolM} m  |  Total ${items.length} rute pembanding`, W / 2, 31);
+
+  const labelW = Math.min(220, Math.max(130, W * 0.24)), padR = 95, padT = 56, padB = 30;
+  const plotW = Math.max(120, W - labelW - padR), rowH = 34;
+  // grid vertikal
+  const tick = langkahTik(maxVal, 5);
+  ctx.strokeStyle = T.grid; ctx.lineWidth = 0.7; ctx.font = '10px sans-serif';
+  for (let v = 0; v <= maxVal * 1.05; v += tick) {
+    const x = labelW + (v / (maxVal * 1.08)) * plotW;
+    ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + items.length * rowH); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = T.redup; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(metrik === 'himpitan' ? v.toFixed(1) + ' km' : v.toFixed(0) + '%', x, padT + items.length * rowH + 6);
+  }
+
+  const bars = [];
+  items.forEach((it, k) => {
+    const y = padT + k * rowH + 5, hBar = rowH - 10;
+    const wBar = Math.max(2, (it.val / (maxVal * 1.08)) * plotW);
+    const ratio = it.val / maxVal;
+    const warna = ratio >= 0.65 ? '#ef4444' : ratio >= 0.3 ? '#f97316' : '#3b82f6';
+    const hover = S.grafikHover === k && gelap;
+
+    ctx.fillStyle = T.fg; ctx.font = (hover ? 'bold ' : '') + '12px sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const lbl = `${it.h.kode} (${it.h.arah})`;
+    ctx.fillText(lbl.length > 26 ? lbl.slice(0, 25) + '…' : lbl, labelW - 10, y + hBar / 2);
+
+    ctx.fillStyle = warna; ctx.globalAlpha = hover ? 1 : 0.88;
+    rr(ctx, labelW, y, wBar, hBar, 4); ctx.fill();
+    if (hover) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.globalAlpha = 1;
+
+    const valTxt = metrik === 'himpitan' ? `${it.val.toFixed(2)} km` : `${it.val.toFixed(2)}% (${it.h.himpitan.toFixed(2)} km)`;
+    ctx.fillStyle = T.fg; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(valTxt, labelW + wBar + 8, y + hBar / 2);
+    bars.push({ x: labelW, y, w: plotW + padR, h: rowH, item: it });
+  });
+
+  if (gelap && S.grafikHover >= 0 && bars[S.grafikHover]) {
+    const b = bars[S.grafikHover], h = b.item.h;
+    const tip = `${h.nama}  |  Panjang: ${h.panjang.toFixed(2)} km  |  Himpitan: ${h.himpitan.toFixed(2)} km (${h.pctB.toFixed(2)}% pembanding, ${h.pctA.toFixed(2)}% acuan)`;
+    ctx.font = 'bold 11.5px sans-serif';
+    const tw = Math.min(W - 20, ctx.measureText(tip).width + 20);
+    const tx = Math.max(10, Math.min(W - tw - 10, b.x + 12));
+    const ty = Math.max(8, b.y - 30);
+    ctx.fillStyle = '#0f172a'; rr(ctx, tx, ty, tw, 24, 6); ctx.fill();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(tip, tx + 10, ty + 12, tw - 20);
+  }
+  return bars;
+}
+function gambarGrafik() {
+  if (!S.res || !S.res.hasil.length) return;
+  const c = $('kanvasGrafik'), wrap = c.parentElement;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(400, Math.round(wrap.clientWidth || 700));
+  const h = Math.max(Math.round(wrap.clientHeight || 400), 96 + S.res.hasil.length * 34);
+  c.style.height = h + 'px';
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  S.grafikBars = renderGrafik(ctx, w, h, true);
+}
+function simpanPNGGrafik() {
+  if (!S.res || !S.res.hasil.length) return;
+  const k = 2, W = 1200, H = Math.max(460, 96 + S.res.hasil.length * 34);
+  const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  const ctx = cv.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
+  renderGrafik(ctx, W, H, false);
+  cv.toBlob((b) => unduh(b, `Grafik_Himpitan_${aman(S.res.acuan.nama)}.png`), 'image/png');
 }
 
 /* ---------- gambar ke layar ---------------------------------------------- */
@@ -965,8 +1101,12 @@ function isiPilihanRute() { $('selRute').value = S.idx; }
 /* ---------- interaksi ---------------------------------------------------- */
 function resetView() { S.views = [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }]; S.animView = { zoom: 1, cx: null, cy: null }; if (S.anim) { S.anim.frame = 0; S.anim.playing = false; } S.anim = null; if (S.mode === 'Animasi') mulaiAnimasi(); else mintaGambar(); }
 function tampilTab(nama) {
-  for (const t of ['tabel', 'ilus']) { $('tab-' + t).hidden = t !== nama; $('btn-tab-' + t).classList.toggle('aktif', t === nama); }
-  if (nama === 'ilus') setTimeout(mintaGambar, 30); else if (S.anim) { S.anim.playing = false; setTombolPutar(); }
+  for (const t of ['tabel', 'grafik', 'ilus']) { $('tab-' + t).hidden = t !== nama; $('btn-tab-' + t).classList.toggle('aktif', t === nama); }
+  if (nama === 'ilus') setTimeout(mintaGambar, 30);
+  else {
+    if (S.anim) { S.anim.playing = false; setTombolPutar(); }
+    if (nama === 'grafik') setTimeout(gambarGrafik, 30);
+  }
 }
 function setMode(m) {
   S.mode = m;
@@ -1183,7 +1323,23 @@ function pasang() {
   $('btnSemua').onclick = () => $('checklist').querySelectorAll('input:not(:disabled)').forEach((x) => (x.checked = true));
   $('btnKosong').onclick = () => $('checklist').querySelectorAll('input').forEach((x) => (x.checked = false));
   $('btnHitung').onclick = hitung;
-  $('btn-tab-tabel').onclick = () => tampilTab('tabel'); $('btn-tab-ilus').onclick = () => tampilTab('ilus');
+  $('btn-tab-tabel').onclick = () => tampilTab('tabel');
+  $('btn-tab-grafik').onclick = () => tampilTab('grafik');
+  $('btn-tab-ilus').onclick = () => tampilTab('ilus');
+  $('selMetrikGrafik').onchange = gambarGrafik;
+  $('selUrutGrafik').onchange = gambarGrafik;
+  $('btnPNGGrafik').onclick = simpanPNGGrafik;
+  $('kanvasGrafik').addEventListener('mousemove', (e) => {
+    const r = e.target.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const hit = S.grafikBars.findIndex((b) => my >= b.y && my <= b.y + b.h && mx >= b.x - 160);
+    if (hit !== S.grafikHover) { S.grafikHover = hit; gambarGrafik(); }
+  });
+  $('kanvasGrafik').addEventListener('mouseleave', () => { if (S.grafikHover !== -1) { S.grafikHover = -1; gambarGrafik(); } });
+  $('kanvasGrafik').addEventListener('click', (e) => {
+    const r = e.target.getBoundingClientRect(), my = e.clientY - r.top;
+    const b = S.grafikBars.find((x) => my >= x.y && my <= x.y + x.h);
+    if (b) { S.idx = b.item.idx; tampilTab('ilus'); isiPilihanRute(); resetView(); }
+  });
   $('selRute').onchange = (e) => { S.idx = +e.target.value; resetView(); };
   $('btnModeGambar').onclick = () => setMode('Gambar'); $('btnModeAnimasi').onclick = () => setMode('Animasi');
   $('btnPutar').onclick = togglePutar; $('btnUlang').onclick = () => { S.anim = null; mulaiAnimasi(); };
@@ -1197,7 +1353,7 @@ function pasang() {
   $('dialogPanduan').onclick = (e) => { if (e.target.id === 'dialogPanduan') $('dialogPanduan').hidden = true; };
   $('btnBesar').onclick = () => { const e = $('areaIlus'); if (document.fullscreenElement) document.exitFullscreen(); else if (e.requestFullscreen) e.requestFullscreen(); };
   document.addEventListener('fullscreenchange', () => setTimeout(mintaGambar, 80));
-  window.addEventListener('resize', mintaGambar);
+  window.addEventListener('resize', () => { mintaGambar(); if (!$('tab-grafik').hidden) gambarGrafik(); });
   pasangInteraksiKanvas(); $('lblKec').textContent = $('kecepatan').value + '×';
 }
 document.addEventListener('DOMContentLoaded', pasang);
