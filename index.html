@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sistem Analisis Spasial Rute Transportasi</title>
+<title>Analisis Himpitan Rute Angkot dan Trans Jatim - Sistem Analisis Spasial</title>
 <link rel="icon" type="image/x-icon" href="icon_bus.ico">
 <link rel="shortcut icon" href="icon_bus.ico">
 <meta name="description" content="Hitung himpitan (tumpang tindih) rute angkot dengan rute bus Trans Jatim dari file KML Google My Maps. Tabel hasil, ilustrasi peta, animasi bus dan angkot, serta ekspor Excel. Diproses di browser, gratis.">
@@ -106,11 +106,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
   <span class="lbl">2. Pilih Rute Acuan (Utama):</span>
   <select id="selAcuan"></select>
 
-  <span class="lbl">3. Toleransi Lajur Jalan (meter):</span>
-  <input id="tol" type="number" value="10" min="0.5" max="100" step="0.5">
-  <div class="hint">Pergi &amp; pulang dianggap jalan yang sama bila selisih lajurnya masih dalam toleransi ini.</div>
-
-  <span class="lbl">4. Pilih Rute Pembanding:</span>
+  <span class="lbl">3. Pilih Rute Pembanding:</span>
   <div id="checklist"></div>
   <div class="baris"><button class="abu" id="btnSemua">Pilih Semua</button><button class="abu" id="btnKosong">Hapus Semua</button></div>
 
@@ -340,7 +336,7 @@ function posisiPada(g, s) {
 }
 
 /* ---------- himpitan: bagian B yang jaraknya <= toleransi dari garis A ---- */
-function buatIndeks(partsA, r) {
+function buatIndeks(partsA, r, auto = false) {
   const segs = [];
   for (const p of partsA) for (let i = 0; i < p.length - 1; i++) segs.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]]);
   const cell = Math.max(0.1, r * 4);
@@ -357,44 +353,27 @@ function buatIndeks(partsA, r) {
         a.push(k);
       }
   }
-  return { segs, grid, cell, r, stamp: new Int32Array(segs.length), n: 0 };
+  return { segs, grid, cell, r, auto, stamp: new Int32Array(segs.length), n: 0 };
 }
 
-/* selang parameter t (0..1) saat titik P0+tD berada dalam kapsul segmen s */
+/* selang parameter t (0..1) saat titik P0+tD berada dalam koridor tegak lurus segmen s (tanpa kelebihan ujung 20m) */
 function selangKapsul(px, py, dx, dy, s, r) {
-  let lo = Infinity, hi = -Infinity;
-  const a = dx * dx + dy * dy;
-  for (let c = 0; c < 2; c++) {
-    const cx = c === 0 ? s[0] : s[2], cy = c === 0 ? s[1] : s[3];
-    const rx = px - cx, ry = py - cy;
-    const b = rx * dx + ry * dy;
-    const k = rx * rx + ry * ry - r * r;
-    const disc = b * b - a * k;
-    if (disc >= 0) {
-      const sq = Math.sqrt(disc);
-      lo = Math.min(lo, (-b - sq) / a);
-      hi = Math.max(hi, (-b + sq) / a);
-    }
-  }
   const ex = s[2] - s[0], ey = s[3] - s[1], L = Math.hypot(ex, ey);
-  if (L > 0) {
-    const ux = ex / L, uy = ey / L, rx = px - s[0], ry = py - s[1];
-    const u0 = rx * ux + ry * uy, du = dx * ux + dy * uy;
-    const v0 = ux * ry - uy * rx, dv = ux * dy - uy * dx;
-    let tlo = -Infinity, thi = Infinity;
-    const klip = (c0, dc, mn, mx) => {
-      if (Math.abs(dc) < 1e-15) { if (c0 < mn || c0 > mx) { tlo = Infinity; thi = -Infinity; } return; }
-      let t1 = (mn - c0) / dc, t2 = (mx - c0) / dc;
-      if (t1 > t2) { const q = t1; t1 = t2; t2 = q; }
-      if (t1 > tlo) tlo = t1;
-      if (t2 < thi) thi = t2;
-    };
-    klip(u0, du, 0, L);
-    klip(v0, dv, -r, r);
-    if (tlo <= thi) { lo = Math.min(lo, tlo); hi = Math.max(hi, thi); }
-  }
-  lo = Math.max(lo, 0); hi = Math.min(hi, 1);
-  return lo <= hi ? [lo, hi] : null;
+  if (!(L > 0)) return null;
+  const ux = ex / L, uy = ey / L, rx = px - s[0], ry = py - s[1];
+  const u0 = rx * ux + ry * uy, du = dx * ux + dy * uy;
+  const v0 = ux * ry - uy * rx, dv = ux * dy - uy * dx;
+  let tlo = 0, thi = 1;
+  const klip = (c0, dc, mn, mx) => {
+    if (Math.abs(dc) < 1e-15) { if (c0 < mn || c0 > mx) { tlo = 1; thi = 0; } return; }
+    let t1 = (mn - c0) / dc, t2 = (mx - c0) / dc;
+    if (t1 > t2) { const q = t1; t1 = t2; t2 = q; }
+    if (t1 > tlo) tlo = t1;
+    if (t2 < thi) thi = t2;
+  };
+  klip(u0, du, -0.002, L + 0.002);
+  klip(v0, dv, -r, r);
+  return tlo <= thi ? [tlo, thi] : null;
 }
 
 /* Return {km, fragmen:[{pts, s0, s1, len}]}  (s0,s1 = jarak sepanjang rute B) */
@@ -427,7 +406,16 @@ function hitungHimpitan(partsB, idx, minFragM) {
           for (const k of a) {
             if (idx.stamp[k] === idx.n) continue;
             idx.stamp[k] = idx.n;
-            const iv = selangKapsul(px, py, dx, dy, idx.segs[k], r);
+            const sA = idx.segs[k], ex = sA[2] - sA[0], ey = sA[3] - sA[1], eLen = Math.hypot(ex, ey);
+            if (!(eLen > 0)) continue;
+            const cosT = Math.abs(dx * ex + dy * ey) / (segLen * eLen);
+            let rPakai = r;
+            if (idx.auto) {
+              if (cosT >= 0.94) rPakai = 0.020;
+              else if (cosT >= 0.88) rPakai = 0.008;
+              else continue;
+            } else if (cosT < 0.88) continue;
+            const iv = selangKapsul(px, py, dx, dy, sA, rPakai);
             if (iv) ivs.push(iv);
           }
         }
@@ -457,7 +445,7 @@ function hitungHimpitan(partsB, idx, minFragM) {
   return { km: Math.min(km, total), fragmen: frags };
 }
 
-function minFragmenUntuk(tolM) { return Math.max(MIN_FRAGMEN_M, 4 * tolM); }
+function minFragmenUntuk(tolM) { return Math.max(20, 2.2 * tolM); }
 
 /* ---------- penamaan rute (sama dengan versi Python) -------------------- */
 function bersihkanNama(n) {
@@ -475,7 +463,7 @@ function deteksiArah(...teks) {
 }
 
 /* ---------- analisis lengkap -------------------------------------------- */
-function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM) {
+function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM, autoTol = false) {
   const refLat = hitungLintangReferensi(layers);
   const pr = buatProyeksi(refLat);
   const proj = (parts) => parts.map((p) => p.map(([lo, la]) => pr.fwd(lo, la)));
@@ -485,8 +473,8 @@ function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM) {
   if (!acuanParts) throw new Error(`Geometri pada layer acuan '${namaAcuan}' kosong.`);
 
   const panjangAcuan = panjangParts(acuanParts);
-  const idx = buatIndeks(acuanParts, tolM / 1000);
-  const minFrag = minFragmenUntuk(tolM);
+  const idx = buatIndeks(acuanParts, (autoTol ? 20 : tolM) / 1000, autoTol);
+  const minFrag = autoTol ? 24 : minFragmenUntuk(tolM);
   const hasil = [];
 
   for (const namaLayer of daftarPembanding) {
@@ -510,7 +498,7 @@ function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM) {
     }
   }
   hasil.sort((a, b) => (a.kode < b.kode ? -1 : a.kode > b.kode ? 1 : a.arah < b.arah ? -1 : a.arah > b.arah ? 1 : 0));
-  return { refLat, pr, tolM, acuan: { nama: namaAcuan, parts: acuanParts, panjang: panjangAcuan }, hasil };
+  return { refLat, pr, tolM: autoTol ? 20 : tolM, autoTol, tolLabel: autoTol ? 'Otomatis (8–20 m)' : `${tolM} m`, acuan: { nama: namaAcuan, parts: acuanParts, panjang: panjangAcuan }, hasil };
 }
 
 /* tabel himpitan (km) tiap rute untuk beberapa toleransi lajur */
@@ -776,8 +764,8 @@ function renderStatik(ctx, W, H, item, opts) {
     if (k === 0) { garis(A.parts, C_A, 2.4); awalAkhir(A.parts); }
     if (k === 1) { garis(item.parts, C_B, 2.4); awalAkhir(item.parts); }
     if (k === 2) {
-      ctx.globalAlpha = 0.5; for (const f of item.fragmen) { ctx.strokeStyle = C_H; ctx.lineWidth = 9; jalur(ctx, f.pts, tf); ctx.stroke(); }
-      ctx.globalAlpha = 1; garis(A.parts, C_A, 2.2); garis(item.parts, C_B, 2.2);
+      ctx.globalAlpha = 0.5; ctx.lineCap = 'butt'; for (const f of item.fragmen) { ctx.strokeStyle = C_H; ctx.lineWidth = 9; jalur(ctx, f.pts, tf); ctx.stroke(); }
+      ctx.lineCap = 'round'; ctx.globalAlpha = 1; garis(A.parts, C_A, 2.2); garis(item.parts, C_B, 2.2);
     }
     if (k === 3) {
       item.fragmen.forEach((f, i) => {
@@ -978,7 +966,7 @@ function renderGrafik(ctx, W, H, gelap) {
   ctx.fillStyle = T.fg; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillText(judulMap[metrik], W / 2, 12);
   ctx.fillStyle = T.redup; ctx.font = '11px sans-serif';
-  ctx.fillText(`Toleransi lajur: ${r.tolM} m  |  Total ${items.length} rute pembanding`, W / 2, 31);
+  ctx.fillText(`Toleransi lajur: ${r.tolLabel}  |  Total ${items.length} rute pembanding`, W / 2, 31);
 
   const labelW = Math.min(220, Math.max(130, W * 0.24)), padR = 95, padT = 56, padB = 30;
   const plotW = Math.max(120, W - labelW - padR), rowH = 34;
@@ -1084,7 +1072,7 @@ function setTombolPutar() { const a = S.anim; $('btnPutar').textContent = a && a
 /* ---------- tabel -------------------------------------------------------- */
 function isiTabel() {
   const r = S.res, tb = $('tabelHasil').querySelector('tbody');
-  $('infoAcuan').textContent = `📌 RUTE ACUAN: ${r.acuan.nama}  |  Panjang Total: ${r.acuan.panjang.toFixed(2)} Km  |  Toleransi lajur: ${r.tolM} m`;
+  $('infoAcuan').textContent = `📌 RUTE ACUAN: ${r.acuan.nama}  |  Panjang Total: ${r.acuan.panjang.toFixed(2)} Km  |  Toleransi lajur: ${r.tolLabel}`;
   $('thB').textContent = S.headB; $('thA').textContent = `% thd ${r.acuan.nama}`;
   tb.innerHTML = '';
   r.hasil.forEach((h, i) => {
@@ -1215,7 +1203,7 @@ function unduhExcel() {
     [{ v: 'Laporan Hasil Analisis Himpitan Spasial Rute', s: 1 }],
     [{ v: 'Rute Acuan Utama:', s: 1 }, r.acuan.nama],
     [{ v: 'Panjang Rute Acuan (Km):', s: 1 }, num(r.acuan.panjang)],
-    [{ v: 'Metode Himpitan:', s: 1 }, `Irisan garis langsung (tanpa buffer koridor), toleransi lajur ${r.tolM} m`],
+    [{ v: 'Metode Himpitan:', s: 1 }, r.autoTol ? 'Irisan garis sejajar adaptif 2-zona (8 m jalan biasa |cos θ| ≥ 0.88; 20 m jalan lebar |cos θ| ≥ 0.94)' : `Irisan garis sejajar (|cos θ| ≥ 0.88, min segmen ${Math.round(minFragmenUntuk(r.tolM))} m), toleransi lajur ${r.tolM} m`],
     [{ v: 'Lintang Referensi Proyeksi (derajat, otomatis):', s: 1 }, +r.refLat.toFixed(3)],
     [],
     ['No', 'Kode Angkot', 'Arah', 'Rute Pembanding', 'Panjang Rute (Km)', 'Panjang Himpitan (Km)', S.headB, `% thd ${r.acuan.nama}`].map((v) => ({ v, s: 1 })),
@@ -1291,14 +1279,13 @@ function muatTeks(teks, nama) {
 function hitung() {
   $('pesan').textContent = '';
   if (!$('selAcuan').value) { $('pesan').textContent = '⚠ Pilih rute acuan utama terlebih dahulu.'; return; }
-  const tol = parseFloat(String($('tol').value).replace(',', '.'));
-  if (!(tol > 0 && tol <= 100)) { $('pesan').textContent = '⚠ Toleransi lajur harus angka antara 0 sampai 100 meter.'; return; }
+  const autoTol = true, tol = 20;
   const dipilih = [...$('checklist').querySelectorAll('input:checked')].map((x) => x.value);
   if (!dipilih.length) { $('pesan').textContent = '⚠ Pilih setidaknya satu rute pembanding.'; return; }
   $('btnHitung').disabled = true; $('btnHitung').textContent = 'Menghitung…';
   setTimeout(() => {
     try {
-      S.res = jalankanAnalisis(S.layers, $('selAcuan').value, dipilih, tol);
+      S.res = jalankanAnalisis(S.layers, $('selAcuan').value, dipilih, tol, autoTol);
       S.headB = dipilih.length === 1 ? `% thd ${dipilih[0]}` : '% thd Rute Pembanding';
       S.idx = 0; S.anim = null; S.views = [{ zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }, { zoom: 1, cx: null, cy: null }]; S.animView = { zoom: 1, cx: null, cy: null };
       if (!S.res.hasil.length) throw new Error('Tidak ada rute pembanding yang berisi garis.');
