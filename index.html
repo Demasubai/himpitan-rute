@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sistem Analisis Spasial Rute Transportasi</title>
+<title>Analisis Himpitan Rute Angkot dan Trans Jatim - Sistem Analisis Spasial</title>
 <link rel="icon" type="image/x-icon" href="icon_bus.ico">
 <link rel="shortcut icon" href="icon_bus.ico">
 <meta name="description" content="Hitung himpitan (tumpang tindih) rute angkot dengan rute bus Trans Jatim dari file KML Google My Maps. Tabel hasil, ilustrasi peta, animasi bus dan angkot, serta ekspor Excel. Diproses di browser, gratis.">
@@ -71,7 +71,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
 .kepalaBanner{position:relative;margin:-18px -16px 16px -16px;border-bottom:1px solid var(--line);overflow:hidden;min-height:92px;background:linear-gradient(135deg,rgba(37,99,235,.28),rgba(56,189,248,.10))}
 .kepalaBanner img{width:100%;height:auto;display:block;object-fit:cover}
 .kepalaFallback{padding:16px 110px 16px 16px}
-.kepalaFallback h1{margin:0;font-size:16.5px;line-height:1.3;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff,#7dd3fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.kepalaFallback h1{margin:0;font-size:16.5px;line-height:1.3;letter-spacing:-.2px;background:linear-gradient(90deg,#ffffff,#7dd3fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 #btnPanduan{position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:2;padding:6px 10px;font-size:12.5px;white-space:nowrap;background:#f8fafc;color:#0f172a;font-weight:700;border:0;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 .foot{color:var(--mut);font-size:11px;margin-top:20px}
@@ -98,8 +98,8 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
     <button class="abu" id="btnPanduan" title="Lihat panduan penggunaan">❓ Panduan</button>
   </div>
 
-  <span class="lbl" style="margin-top:0">1. Pilih File KML / KMZ :</span>
-  <div id="dropzone">Drop file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
+  <span class="lbl" style="margin-top:0">1. File KML / KMZ (dari Google My Maps):</span>
+  <div id="dropzone">Tarik file .kml / .kmz ke sini atau <label for="berkas">pilih file</label>
     <input id="berkas" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/xml" hidden></div>
   <div id="namaFile"></div>
 
@@ -113,7 +113,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
   <button id="btnHitung" disabled>Hitung Himpitan</button>
   <div id="pesan"></div>
   <div class="foot">🔒 Semua perhitungan dilakukan di browser Anda. File KML/KMZ tidak dikirim ke server mana pun.</div>
-  <div class="foot" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">© 2027 Universitas Negeri Malang × Dishub Kota Malang</div>
+  <div class="foot" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">© 2026 Universitas Negeri Malang × Dishub Kota Malang</div>
 </aside>
 
 <main>
@@ -126,7 +126,7 @@ pre{font:12.5px/1.5 Consolas,"Courier New",monospace;margin:0 0 12px}
 
     <section id="tab-tabel" class="isi">
       <div class="tabelbox"><table id="tabelHasil"><thead><tr>
-        <th>No</th><th>Kode Angkot</th><th>Arah</th><th>Rute / Layer</th><th>Panjang (Km)</th><th>Himpitan (Km)</th><th id="thB">% thd Rute</th><th id="thA">% thd Acuan</th>
+        <th>No</th><th>Kendaraan</th><th>Arah</th><th>Panjang (Km)</th><th>Himpitan (Km)</th><th id="thB">% thd Rute</th><th id="thA">% thd Acuan</th>
       </tr></thead><tbody></tbody></table></div>
       <div class="bawah"><span class="gap">Klik baris tabel untuk melihat ilustrasi rutenya.</span>
         <button class="hijau" id="btnExcel" disabled>📥 Download Excel</button></div>
@@ -459,6 +459,13 @@ function deteksiArah(...teks) {
   }
   return '-';
 }
+function formatKendaraan(kode, nama) {
+  const k = (kode || '').trim(), u = (nama || k).toUpperCase();
+  if (/^(ANGKOT|BUS|FEEDER|KORIDOR)\b/i.test(k)) return k;
+  if (u.includes('TRANS') || u.includes('BUS')) return 'Bus ' + k;
+  if (/^[A-Z0-9]{1,5}$/.test(k)) return 'Angkot ' + k;
+  return k;
+}
 
 /* ---------- analisis lengkap -------------------------------------------- */
 function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM, autoTol = false) {
@@ -486,8 +493,10 @@ function jalankanAnalisis(layers, namaAcuan, daftarPembanding, tolM, autoTol = f
       if (nm && nm.toUpperCase() !== namaLayer.toUpperCase()) {
         nama = nm.toUpperCase().includes(namaLayer.toUpperCase()) ? nm : `${namaLayer} - ${nm}`;
       }
+      const kodeLayer = bersihkanNama(namaLayer), kodeFitur = bersihkanNama(nm);
+      const kode = (kodeLayer && (!kodeFitur || /^DARI\b/i.test(kodeFitur) || kodeFitur.length > 25)) ? kodeLayer : (kodeFitur || kodeLayer || namaLayer);
       hasil.push({
-        nama, kode: bersihkanNama(nm) || bersihkanNama(namaLayer) || namaLayer,
+        nama, kode, kendaraan: formatKendaraan(kode, nama),
         arah: deteksiArah(nm, namaLayer),
         parts, panjang, himpitan: km, fragmen,
         pctB: panjang > 0 ? km / panjang * 100 : 0,
@@ -988,7 +997,7 @@ function renderGrafik(ctx, W, H, gelap) {
 
     ctx.fillStyle = T.fg; ctx.font = (hover ? 'bold ' : '') + '12px sans-serif';
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    const lbl = `${it.h.kode} (${it.h.arah})`;
+    const lbl = `${it.h.kendaraan} (${it.h.arah})`;
     ctx.fillText(lbl.length > 26 ? lbl.slice(0, 25) + '…' : lbl, labelW - 10, y + hBar / 2);
 
     ctx.fillStyle = warna; ctx.globalAlpha = hover ? 1 : 0.88;
@@ -1075,13 +1084,13 @@ function isiTabel() {
   tb.innerHTML = '';
   r.hasil.forEach((h, i) => {
     const tr = document.createElement('tr');
-    const sel = [i + 1, h.kode, h.arah, h.nama, h.panjang.toFixed(2), h.himpitan.toFixed(2), h.pctB.toFixed(2) + '%', h.pctA.toFixed(2) + '%'];
-    sel.forEach((v, k) => { const td = document.createElement('td'); td.textContent = v; if (k >= 4) td.className = 'num'; tr.appendChild(td); });
+    const sel = [i + 1, h.kendaraan, h.arah, h.panjang.toFixed(2), h.himpitan.toFixed(2), h.pctB.toFixed(2) + '%', h.pctA.toFixed(2) + '%'];
+    sel.forEach((v, k) => { const td = document.createElement('td'); td.textContent = v; if (k >= 3) td.className = 'num'; tr.appendChild(td); });
     tr.title = 'Klik untuk melihat ilustrasi'; tr.onclick = () => { S.idx = i; tampilTab('ilus'); isiPilihanRute(); resetView(); };
     tb.appendChild(tr);
   });
   const o = $('selRute'); o.innerHTML = '';
-  r.hasil.forEach((h, i) => { const op = document.createElement('option'); op.value = i; op.textContent = `${i + 1}. ${h.kode} (${h.arah}) - ${h.nama}`; o.appendChild(op); });
+  r.hasil.forEach((h, i) => { const op = document.createElement('option'); op.value = i; op.textContent = `${i + 1}. ${h.kendaraan} (${h.arah})`; o.appendChild(op); });
   $('btnExcel').disabled = false;
 }
 function isiPilihanRute() { $('selRute').value = S.idx; }
@@ -1204,10 +1213,10 @@ function unduhExcel() {
     [{ v: 'Metode Himpitan:', s: 1 }, r.autoTol ? 'Irisan garis sejajar adaptif 2-zona (8 m jalan biasa |cos θ| ≥ 0.88; 20 m jalan lebar |cos θ| ≥ 0.94)' : `Irisan garis sejajar (|cos θ| ≥ 0.88, min segmen ${Math.round(minFragmenUntuk(r.tolM))} m), toleransi lajur ${r.tolM} m`],
     [{ v: 'Lintang Referensi Proyeksi (derajat, otomatis):', s: 1 }, +r.refLat.toFixed(3)],
     [],
-    ['No', 'Kode Angkot', 'Arah', 'Rute Pembanding', 'Panjang Rute (Km)', 'Panjang Himpitan (Km)', S.headB, `% thd ${r.acuan.nama}`].map((v) => ({ v, s: 1 })),
+    ['No', 'Kendaraan', 'Arah', 'Panjang Rute (Km)', 'Panjang Himpitan (Km)', S.headB, `% thd ${r.acuan.nama}`].map((v) => ({ v, s: 1 })),
   ];
-  r.hasil.forEach((h, i) => baris.push([i + 1, h.kode, h.arah, h.nama, num(h.panjang), num(h.himpitan), num(h.pctB), num(h.pctA)]));
-  unduh(buatXLSX(baris, [6, 14, 10, 34, 18, 20, 26, 26], 'Laporan Himpitan'), `Laporan_Himpitan_${aman(r.acuan.nama)}.xlsx`);
+  r.hasil.forEach((h, i) => baris.push([i + 1, h.kendaraan, h.arah, num(h.panjang), num(h.himpitan), num(h.pctB), num(h.pctA)]));
+  unduh(buatXLSX(baris, [6, 24, 10, 18, 20, 26, 26], 'Laporan Himpitan'), `Laporan_Himpitan_${aman(r.acuan.nama)}.xlsx`);
 }
 function ujiToleransi() {
   const daftar = [3, 5, 8, 10, 15, 20, 30], r = S.res;
